@@ -73,7 +73,7 @@ reconnects to a different node sees the offset it committed.
 The honest tradeoff: offset allocation and committed offsets depend on a
 linearizable service, so the log is available exactly as long as that service
 is. Replacing it with a per-key owner and an election is the next piece of work
-(issue #3).
+(issue #1).
 
 ## How txnkv works
 
@@ -83,7 +83,7 @@ its micro-operations to a copy, and commits with a single CAS from the value it
 read to the value it produced. A lost race means the whole transaction is
 replayed against fresh state, so nobody observes a half-applied transaction.
 One register means one writer at a time, which is the deliberate tradeoff at
-this scale; sharding the state and committing per shard is issue #4.
+this scale; sharding the state and committing per shard is issue #2.
 
 ## Run it yourself
 
