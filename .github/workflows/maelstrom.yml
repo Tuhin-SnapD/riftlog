@@ -1,0 +1,48 @@
+name: maelstrom
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  workloads:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Maelstrom's result checker draws its latency graphs with gnuplot and
+      # throws without it, so the results file is never written.
+      - name: Install gnuplot
+        run: sudo apt-get update && sudo apt-get install -y gnuplot
+
+      - name: Build
+        run: make build
+
+      - name: Download Maelstrom
+        run: make maelstrom
+
+      - name: Run the Maelstrom workloads
+        run: make workloads LIMIT=20
+
+      - name: Show the verdicts
+        if: always()
+        run: cat results/summary.txt
+
+      - name: Upload run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maelstrom-results
+          path: results/
+          if-no-files-found: warn
