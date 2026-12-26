@@ -49,10 +49,11 @@ Those last two rows come from a CI run on 26 December 2026; `make workloads`
 reproduces all of them, and the run's full evidence (histories, verdicts,
 per-node logs) is archived as a build artifact.
 
-| transactions | `-w txn-rw-register --node-count 3 --concurrency 2n --time-limit 15 --rate 20 --consistency-models read-uncommitted --availability total --nemesis partition` | valid, availability 1.0, 6.35 messages/op |
+| transactions | `-w txn-rw-register --node-count 3 --concurrency 2n --time-limit 20 --rate 50 --consistency-models read-uncommitted --availability total --nemesis partition` | valid, availability 1.0, 4.11 messages/op |
 
 All seven workloads the repository claims now have a verdict from a run on this
-code, and `make workloads` reruns the lot.
+code, and `make workloads` reruns the lot: the transactional row is from the CI
+run of 26 December 2026, which passes every workload in the script.
 
 ## How riftlog works
 
