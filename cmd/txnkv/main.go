@@ -38,7 +38,9 @@ func main() {
 	n := maelstrom.New()
 	t := &txnkv{node: n, state: map[string]any{}}
 	n.On("txn", t.txn)
-	go t.initialise()
+	// The register lives in another service, so the first call cannot go out
+	// until this node has an ID of its own.
+	n.AfterInit(t.initialise)
 	if err := n.Run(); err != nil {
 		log.Fatal(err)
 	}

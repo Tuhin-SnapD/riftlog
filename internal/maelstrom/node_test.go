@@ -101,6 +101,7 @@ func TestReplyCarriesInReplyTo(t *testing.T) {
 func TestReplyWithoutMessageIDHasNoInReplyTo(t *testing.T) {
 	var out syncBuffer
 	n := NewWriter(&out)
+	n.ID = "n1"
 	if err := n.Reply("c1", Body{"type": "init_ok"}, Body{"type": "init_ok"}); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
@@ -112,6 +113,7 @@ func TestReplyWithoutMessageIDHasNoInReplyTo(t *testing.T) {
 func TestSendAllocatesMessageIDs(t *testing.T) {
 	var out syncBuffer
 	n := NewWriter(&out)
+	n.ID = "n1"
 	for i := 0; i < 3; i++ {
 		if err := n.Send("n2", Body{"type": "read"}); err != nil {
 			t.Fatalf("Send: %v", err)
@@ -134,6 +136,7 @@ func TestSendAllocatesMessageIDs(t *testing.T) {
 func TestCallReturnsTheMatchingReply(t *testing.T) {
 	var out syncBuffer
 	n := NewWriter(&out)
+	n.ID = "n1"
 
 	type result struct {
 		body Body
@@ -165,6 +168,7 @@ func TestCallReturnsTheMatchingReply(t *testing.T) {
 
 func TestCallTimesOutAndForgets(t *testing.T) {
 	n := NewWriter(&discard{})
+	n.ID = "n1"
 	start := time.Now()
 	_, err := n.Call("n2", Body{"type": "read"}, 40*time.Millisecond)
 	if !errors.Is(err, ErrTimeout) {
@@ -183,6 +187,7 @@ func TestCallTimesOutAndForgets(t *testing.T) {
 
 func TestDeliverIgnoresUnknownAndUnrelatedReplies(t *testing.T) {
 	n := NewWriter(&discard{})
+	n.ID = "n1"
 	if n.deliver(Body{"in_reply_to": float64(42), "type": "read_ok"}) {
 		t.Error("deliver accepted a reply nobody is waiting for")
 	}
@@ -248,6 +253,7 @@ func TestRunReaderHandlesInitAndDispatches(t *testing.T) {
 func TestRunReaderRejectsUnhandledType(t *testing.T) {
 	var out syncBuffer
 	n := NewWriter(&out)
+	n.ID = "n1"
 	in := `{"src":"c1","dest":"n1","body":{"type":"nope","msg_id":9}}` + "\n"
 	if err := n.RunReader(strings.NewReader(in)); err != nil {
 		t.Fatalf("RunReader: %v", err)
@@ -267,6 +273,7 @@ func TestRunReaderRejectsUnhandledType(t *testing.T) {
 func TestRunReaderSkipsMalformedLines(t *testing.T) {
 	var out syncBuffer
 	n := NewWriter(&out)
+	n.ID = "n1"
 	n.On("echo", func(req Body) Body { return Body{"type": "echo_ok"} })
 	in := strings.Join([]string{
 		``,
@@ -280,6 +287,39 @@ func TestRunReaderSkipsMalformedLines(t *testing.T) {
 	msgs := waitLines(t, &out, 1)
 	if len(msgs) != 1 || msgs[0].Body["type"] != "echo_ok" {
 		t.Errorf("messages = %v, want exactly one echo_ok", msgs)
+	}
+}
+
+func TestSendingBeforeInitIsRefused(t *testing.T) {
+	var out syncBuffer
+	n := NewWriter(&out)
+
+	if err := n.Send("n2", Body{"type": "read"}); !errors.Is(err, ErrNotInitialised) {
+		t.Fatalf("Send before init: err = %v, want ErrNotInitialised", err)
+	}
+	if msgs := out.lines(); len(msgs) != 0 {
+		t.Errorf("wrote %d messages before init, want 0", len(msgs))
+	}
+}
+
+func TestAfterInitHooksSeeTheNodeID(t *testing.T) {
+	var out syncBuffer
+	n := NewWriter(&out)
+	seen := make(chan string, 1)
+	n.AfterInit(func() { seen <- n.ID })
+
+	in := `{"src":"c1","dest":"n1","body":{"type":"init","msg_id":1,"node_id":"n1","node_ids":["n1","n2"]}}` + "\n"
+	if err := n.RunReader(strings.NewReader(in)); err != nil {
+		t.Fatalf("RunReader: %v", err)
+	}
+
+	select {
+	case id := <-seen:
+		if id != "n1" {
+			t.Errorf("hook saw ID %q, want n1", id)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("AfterInit hook never ran")
 	}
 }
 

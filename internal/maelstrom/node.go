@@ -32,10 +32,11 @@ type Node struct {
 	IDs   []string
 	Peers []string
 
-	mu       sync.Mutex
-	nextMsg  int
-	pending  map[int]chan Body
-	handlers map[string]Handler
+	mu        sync.Mutex
+	nextMsg   int
+	pending   map[int]chan Body
+	handlers  map[string]Handler
+	afterInit []func()
 
 	writeMu sync.Mutex
 	out     *bufio.Writer
@@ -43,6 +44,10 @@ type Node struct {
 
 // ErrTimeout means an RPC got no reply in time.
 var ErrTimeout = errors.New("rpc timeout")
+
+// ErrNotInitialised means the node tried to send before it had an ID, which
+// the harness rejects: a message has to say who it came from.
+var ErrNotInitialised = errors.New("node has no id yet")
 
 // New returns a node with no handlers, ready to write replies at any time
 // (background goroutines may start sending before Run is called).
@@ -61,6 +66,15 @@ func NewWriter(w io.Writer) *Node {
 // On registers a handler for a message type.
 func (n *Node) On(typ string, h Handler) { n.handlers[typ] = h }
 
+// AfterInit registers work to run once the node knows its own ID. Anything that
+// talks to another service before that sends a message with no source, which the
+// harness rejects, so background work belongs here rather than in main.
+func (n *Node) AfterInit(f func()) {
+	n.mu.Lock()
+	n.afterInit = append(n.afterInit, f)
+	n.mu.Unlock()
+}
+
 func (n *Node) nextID() int {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -69,6 +83,9 @@ func (n *Node) nextID() int {
 }
 
 func (n *Node) send(m wire) error {
+	if n.ID == "" {
+		return ErrNotInitialised
+	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return err
@@ -208,6 +225,12 @@ func (n *Node) init(m wire) {
 		}
 	}
 	_ = n.Reply(m.Src, m.Body, Body{"type": "init_ok"})
+	n.mu.Lock()
+	hooks := append([]func(){}, n.afterInit...)
+	n.mu.Unlock()
+	for _, hook := range hooks {
+		go hook()
+	}
 }
 
 // ToInt coerces a decoded JSON number to int64.

@@ -49,14 +49,10 @@ Those last two rows come from a CI run on 26 December 2026; `make workloads`
 reproduces all of them, and the run's full evidence (histories, verdicts,
 per-node logs) is archived as a build artifact.
 
-### What does not pass yet
+| transactions | `-w txn-rw-register --node-count 3 --concurrency 2n --time-limit 15 --rate 20 --consistency-models read-uncommitted --availability total --nemesis partition` | valid, availability 1.0, 6.35 messages/op |
 
-The transactional service, `cmd/txnkv`, produces no verdict at all. Maelstrom
-fails while setting up its own bookkeeping for the run, with `Client read
-timeout` in `maelstrom.db/setup!`, which means the node did not answer the
-workload's opening transaction in time. That is a bug in the service, not a
-consistency violation the checker caught, and until it is fixed the transactional
-store has no evidence behind it, and it is issue #4. The rest of the suite is unaffected.
+All seven workloads the repository claims now have a verdict from a run on this
+code, and `make workloads` reruns the lot.
 
 ## How riftlog works
 
