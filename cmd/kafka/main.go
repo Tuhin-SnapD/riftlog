@@ -1,13 +1,13 @@
-// Command kafka answers the Gossip Glomers "kafka" workload (challenge 5): an
-// append-only log per key with sparse-safe offsets and client-committed
-// offsets. Single node, state in memory, which is what the workload asks for.
+// Command kafka is an append-only log per key with sparse-safe offsets and
+// client-committed offsets. Single node, state in memory, which is what the
+// workload asks for.
 package main
 
 import (
 	"log"
 	"sync"
 
-	"github.com/Tuhin-SnapD/commitlog/internal/maelstrom"
+	"github.com/Tuhin-SnapD/riftlog/internal/maelstrom"
 )
 
 type entry struct {

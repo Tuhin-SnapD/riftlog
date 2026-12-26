@@ -1,5 +1,5 @@
-// Command gcounter answers the Gossip Glomers "g-counter" workload
-// (challenge 4): a grow-only counter that stays readable during a partition.
+// Command gcounter is a grow-only counter that stays readable during a
+// partition.
 //
 // Each node owns one entry of the counter map. An add bumps the local entry
 // and is acknowledged immediately; the whole map is gossiped on a short timer
@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tuhin-SnapD/commitlog/internal/maelstrom"
+	"github.com/Tuhin-SnapD/riftlog/internal/maelstrom"
 )
 
 type gcounter struct {

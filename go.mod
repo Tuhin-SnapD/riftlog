@@ -1,3 +1,3 @@
-module github.com/Tuhin-SnapD/commitlog
+module github.com/Tuhin-SnapD/riftlog
 
 go 1.22

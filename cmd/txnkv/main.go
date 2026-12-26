@@ -1,5 +1,4 @@
-// Command txnkv answers the Gossip Glomers "txn-rw-register" workload
-// (challenge 6): transactions that stay available during a partition.
+// Command txnkv runs transactions that stay available during a partition.
 //
 // The store keeps its whole state in one linearizable compare-and-set register
 // in lin-kv, serialised as JSON. A transaction reads the register (from a local
@@ -17,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tuhin-SnapD/commitlog/internal/maelstrom"
+	"github.com/Tuhin-SnapD/riftlog/internal/maelstrom"
 )
 
 const (

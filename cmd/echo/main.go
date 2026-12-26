@@ -1,11 +1,11 @@
-// Command echo answers the Gossip Glomers "echo" workload (challenge 1):
-// every echo request is returned with its payload unchanged.
+// Command echo is the smallest node in the repo: every echo request is
+// returned with its payload unchanged.
 package main
 
 import (
 	"log"
 
-	"github.com/Tuhin-SnapD/commitlog/internal/maelstrom"
+	"github.com/Tuhin-SnapD/riftlog/internal/maelstrom"
 )
 
 func main() {

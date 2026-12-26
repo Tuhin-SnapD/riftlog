@@ -1,4 +1,4 @@
-// Command commitlog is the service this repository is named for: a
+// Command riftlog is the service this repository is named for: a
 // partitioned, replicated event log with a commit-offset protocol.
 //
 // Design in one paragraph. Offsets for a key come from a counter in the
@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tuhin-SnapD/commitlog/internal/maelstrom"
+	"github.com/Tuhin-SnapD/riftlog/internal/maelstrom"
 )
 
 const (

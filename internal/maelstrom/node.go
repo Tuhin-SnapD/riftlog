@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -45,11 +46,15 @@ var ErrTimeout = errors.New("rpc timeout")
 
 // New returns a node with no handlers, ready to write replies at any time
 // (background goroutines may start sending before Run is called).
-func New() *Node {
+func New() *Node { return NewWriter(os.Stdout) }
+
+// NewWriter returns a node that writes its messages to w. Run uses stdout;
+// tests use a buffer so they can read what the node actually put on the wire.
+func NewWriter(w io.Writer) *Node {
 	return &Node{
 		pending:  map[int]chan Body{},
 		handlers: map[string]Handler{},
-		out:      bufio.NewWriterSize(os.Stdout, 1<<16),
+		out:      bufio.NewWriterSize(w, 1<<16),
 	}
 }
 
@@ -145,8 +150,12 @@ func (n *Node) deliver(resp Body) bool {
 }
 
 // Run reads stdin until EOF, dispatching every message it sees.
-func (n *Node) Run() error {
-	sc := bufio.NewScanner(os.Stdin)
+func (n *Node) Run() error { return n.RunReader(os.Stdin) }
+
+// RunReader reads newline-delimited JSON from r until EOF, dispatching every
+// message it sees. Run is this with stdin; tests pass their own reader.
+func (n *Node) RunReader(r io.Reader) error {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 1<<20), 1<<26)
 	for sc.Scan() {
 		line := bytes.TrimSpace(sc.Bytes())

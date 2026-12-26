@@ -1,5 +1,5 @@
-// Command broadcast answers the Gossip Glomers "broadcast" workload
-// (challenges 3a-3d): an eventually consistent grow-only set.
+// Command broadcast implements an eventually consistent grow-only set that
+// survives partitions.
 //
 // A broadcast is applied locally and acknowledged at once, then pushed to the
 // node's neighbours in the background. A push carries only the elements the
@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tuhin-SnapD/commitlog/internal/maelstrom"
+	"github.com/Tuhin-SnapD/riftlog/internal/maelstrom"
 )
 
 type set map[int64]struct{}

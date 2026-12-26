@@ -52,6 +52,6 @@ run broadcast-3d -w broadcast      --bin "$BIN/broadcast" --node-count 5 --time-
 run g-counter   -w g-counter       --bin "$BIN/gcounter"  --node-count 3 --time-limit "$LIMIT" --rate 100 --nemesis partition
 run kafka       -w kafka           --bin "$BIN/kafka"     --node-count 1 --concurrency 2 --rate 50 --time-limit "$LIMIT"
 run txn         -w txn-rw-register --bin "$BIN/txnkv"     --node-count 3 --concurrency 2n --time-limit "$LIMIT" --rate 50 --consistency-models read-uncommitted --availability total --nemesis partition
-run commitlog   -w kafka           --bin "$BIN/commitlog" --node-count 3 --concurrency 2n --rate 20 --time-limit "$LIMIT" --nemesis partition
+run riftlog     -w kafka           --bin "$BIN/riftlog" --node-count 3 --concurrency 2n --rate 20 --time-limit "$LIMIT" --nemesis partition
 
 exit $failed
