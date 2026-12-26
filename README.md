@@ -56,7 +56,7 @@ fails while setting up its own bookkeeping for the run, with `Client read
 timeout` in `maelstrom.db/setup!`, which means the node did not answer the
 workload's opening transaction in time. That is a bug in the service, not a
 consistency violation the checker caught, and until it is fixed the transactional
-store has no evidence behind it. The rest of the suite is unaffected.
+store has no evidence behind it, and it is issue #4. The rest of the suite is unaffected.
 
 ## How riftlog works
 
