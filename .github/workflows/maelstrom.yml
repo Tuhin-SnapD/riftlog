@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache-dependency-path: go.mod
 
       - name: gofmt
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -36,6 +37,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache-dependency-path: go.mod
 
       - uses: actions/setup-java@v4
         with:
@@ -60,10 +62,17 @@ jobs:
         if: always()
         run: cat results/summary.txt
 
+      # Maelstrom names some of its evidence files after the keys in the
+      # workload, and those keys contain quotes, which the artifact uploader
+      # cannot handle. Archive the directory and upload one file.
+      - name: Archive run evidence
+        if: always()
+        run: tar czf maelstrom-results.tar.gz results
+
       - name: Upload run evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: maelstrom-results
-          path: results/
+          path: maelstrom-results.tar.gz
           if-no-files-found: warn
