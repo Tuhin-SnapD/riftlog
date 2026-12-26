@@ -42,15 +42,21 @@ partitioned broadcast run: time runs down the page, each vertical bar is a node,
 each arrow is a message. You can see the partition, the retries that time out,
 and the repair traffic that closes the gap when it lifts.
 
-### Not yet verified, and why
+| single-node log | `-w kafka --node-count 1 --concurrency 2 --rate 50 --time-limit 20` | valid, availability 0.996 |
+| replicated log | `-w kafka --node-count 3 --concurrency 2n --rate 20 --time-limit 20 --nemesis partition` | valid, availability 0.977, 7.2 messages/op |
 
-`cmd/kafka`, `cmd/txnkv` and `cmd/riftlog` build and start, and their runs
-produce correct-looking histories (for example, the single-node kafka run
-recorded 1,022 history lines of `send`/`poll` with contiguous offsets), but
-**their verdicts are not in this README**. Maelstrom's result checker draws its
-latency graphs with gnuplot and throws when gnuplot is absent, so the run never
-writes `results.edn`. CI installs gnuplot and runs them; this section gets the
-numbers once a run has actually produced them, not before.
+Those last two rows come from a CI run on 26 December 2026; `make workloads`
+reproduces all of them, and the run's full evidence (histories, verdicts,
+per-node logs) is archived as a build artifact.
+
+### What does not pass yet
+
+The transactional service, `cmd/txnkv`, produces no verdict at all. Maelstrom
+fails while setting up its own bookkeeping for the run, with `Client read
+timeout` in `maelstrom.db/setup!`, which means the node did not answer the
+workload's opening transaction in time. That is a bug in the service, not a
+consistency violation the checker caught, and until it is fixed the transactional
+store has no evidence behind it. The rest of the suite is unaffected.
 
 ## How riftlog works
 
