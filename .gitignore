@@ -1,3 +1,47 @@
+# Build artifacts & compiled binaries
 bin/
-results/
+bin-linux/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Go tooling, coverage & profiling
+go.work
+go.work.sum
+coverage.txt
+coverage.out
+*.prof
+
+# Maelstrom runtime, evidence & archives
 .maelstrom/
+results/
+store/
+maelstrom-results.tar.gz
+*.tar.bz2
+*.log
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+
+# Editor & IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary files
+tmp/
+*.tmp
