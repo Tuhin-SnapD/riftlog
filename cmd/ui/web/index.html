@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>riftlog — Distributed Systems Workbench</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div>
+        <div class="brand-title">riftlog</div>
+        <div class="brand-sub">Maelstrom cluster workbench &amp; evidence explorer</div>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="live" role="tab">Live Cluster</button>
+      <button class="tab" data-tab="evidence" role="tab">Maelstrom Evidence</button>
+      <button class="tab" data-tab="arch" role="tab">Architecture</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span id="sse-pill" class="pill pill-muted"><span class="dot"></span>Connecting…</span>
+    </div>
+  </header>
+
+  <!-- Service / Cluster Control Bar -->
+  <section class="controlbar">
+    <div id="service-pills" class="service-pills"></div>
+    <div class="cluster-controls">
+      <label class="ctrl-inline">
+        <span>Nodes</span>
+        <select id="node-count"></select>
+      </label>
+      <label class="ctrl-inline" id="topo-wrap" hidden>
+        <span>Topology</span>
+        <select id="topology-select">
+          <option value="grid">grid</option>
+          <option value="ring">ring</option>
+          <option value="line">line</option>
+          <option value="star">star</option>
+          <option value="full">full</option>
+        </select>
+      </label>
+      <button id="btn-start" class="btn btn-primary">Restart Cluster</button>
+      <button id="btn-stop" class="btn btn-ghost">Stop</button>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- ==================== TAB 1: LIVE CLUSTER ==================== -->
+    <section id="tab-live" class="tab-panel active">
+      <div id="service-banner" class="service-banner"></div>
+
+      <!-- KPI strip -->
+      <div class="kpi-row" id="kpi-row">
+        <div class="kpi"><div class="kpi-label">Cluster</div><div class="kpi-value" id="kpi-status">Stopped</div></div>
+        <div class="kpi"><div class="kpi-label">Messages</div><div class="kpi-value" id="kpi-total">0</div></div>
+        <div class="kpi"><div class="kpi-label">Delivered</div><div class="kpi-value text-emerald" id="kpi-delivered">0</div></div>
+        <div class="kpi"><div class="kpi-label">Partitioned / Dropped</div><div class="kpi-value text-crimson" id="kpi-dropped">0</div></div>
+        <div class="kpi"><div class="kpi-label">Active Partitions</div><div class="kpi-value text-amber" id="kpi-parts">0</div></div>
+        <div class="kpi" id="kpi-linkv-wrap"><div class="kpi-label">lin-kv CAS (OK / Fail)</div><div class="kpi-value text-cyan" id="kpi-linkv">0 / 0</div></div>
+      </div>
+
+      <div class="live-grid">
+        <!-- Left column: Topology + State Matrix -->
+        <div class="col-main">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Live Cluster Topology</h2>
+                <p class="card-desc">Click any link to sever or heal it. Animated dots show real Maelstrom wire RPCs between node processes.</p>
+              </div>
+              <div class="legend">
+                <span class="leg"><i class="sw sw-green"></i>write / append</span>
+                <span class="leg"><i class="sw sw-violet"></i>sync / gossip</span>
+                <span class="leg"><i class="sw sw-cyan"></i>lin-kv</span>
+                <span class="leg"><i class="sw sw-red"></i>partitioned</span>
+              </div>
+            </div>
+
+            <div class="topo-stage">
+              <svg id="topo-svg" viewBox="0 0 760 360" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+
+            <div class="nemesis-bar">
+              <div class="nemesis-actions">
+                <span class="nemesis-label">Nemesis</span>
+                <button class="btn btn-danger-soft btn-sm" id="btn-split">Split Brain</button>
+                <div class="isolate-group" id="isolate-buttons"></div>
+                <button class="btn btn-ok-soft btn-sm" id="btn-heal">Heal All</button>
+              </div>
+              <div class="nemesis-sliders">
+                <label class="slider-ctrl">
+                  <span>Latency <strong id="lat-val">0ms</strong></span>
+                  <input type="range" id="lat-slider" min="0" max="1000" step="25" value="0" />
+                </label>
+                <label class="slider-ctrl">
+                  <span>Drop <strong id="drop-val">0%</strong></span>
+                  <input type="range" id="drop-slider" min="0" max="60" step="5" value="0" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Per-node live state matrix -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" id="state-title">Replica State Matrix</h2>
+                <p class="card-desc" id="state-desc">Live wire-observed state across every node in the cluster.</p>
+              </div>
+              <div id="state-actions" class="row-gap"></div>
+            </div>
+            <div id="state-matrix" class="state-matrix"></div>
+          </div>
+        </div>
+
+        <!-- Right column: Interactive RPC workbench + lin-kv -->
+        <aside class="col-side">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Client Operations</h2>
+                <p class="card-desc">Executes real JSON RPCs against the spawned Go binaries.</p>
+              </div>
+            </div>
+            <div id="rpc-panel" class="rpc-panel"></div>
+            <div class="rpc-result-wrap">
+              <div class="sub-head">
+                <span>Last RPC Response</span>
+                <span id="rpc-meta" class="mono muted"></span>
+              </div>
+              <pre id="rpc-result" class="code-box">// Run any operation above to inspect the live wire reply.</pre>
+            </div>
+          </div>
+
+          <div class="card" id="linkv-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">lin-kv Linearizable Store</h2>
+                <p class="card-desc">Compare-and-set service backing offsets, commits, and txnkv state.</p>
+              </div>
+              <span class="pill pill-cyan mono" id="linkv-reads">0 reads</span>
+            </div>
+            <div id="linkv-table" class="linkv-body"></div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Bottom split: Live Spacetime diagram + Wire stream -->
+      <div class="bottom-grid">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Live Spacetime Diagram</h2>
+              <p class="card-desc">Recent message arrows between processes (newest at bottom), mirroring Maelstrom's Lamport diagram.</p>
+            </div>
+          </div>
+          <div class="spacetime-wrap">
+            <svg id="spacetime-svg" viewBox="0 0 640 320" preserveAspectRatio="xMidYMin meet"></svg>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Wire Message Stream</h2>
+              <p class="card-desc">Newline-delimited JSON routed through the harness. Click any row to inspect payload.</p>
+            </div>
+            <div class="row-gap">
+              <input id="ev-filter" class="input input-sm" type="text" placeholder="Filter type / node…" />
+              <label class="chk"><input type="checkbox" id="ev-faults-only" /><span>Faults only</span></label>
+              <button id="btn-pause-ev" class="btn btn-ghost btn-sm">Pause</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="ev-table">
+              <thead>
+                <tr>
+                  <th>t (ms)</th>
+                  <th>Src → Dest</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="ev-tbody"></tbody>
+            </table>
+          </div>
+          <pre id="ev-detail" class="code-box code-compact" hidden></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: MAELSTROM EVIDENCE ==================== -->
+    <section id="tab-evidence" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Maelstrom Verification Suite</h2>
+            <p class="card-desc">Parsed directly from <code>results/*/results.edn</code> generated by real fault-injected Jepsen/Maelstrom runs.</p>
+          </div>
+          <button id="btn-reload-evidence" class="btn btn-ghost btn-sm">Refresh</button>
+        </div>
+        <div id="evidence-cards" class="evidence-grid"></div>
+      </div>
+
+      <div id="evidence-viewer" class="card" hidden>
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="evv-title">Workload Evidence</h2>
+            <p class="card-desc" id="evv-sub"></p>
+          </div>
+          <div class="row-gap">
+            <button class="btn btn-ghost btn-sm evv-tab active" data-evv="svg">messages.svg</button>
+            <button class="btn btn-ghost btn-sm evv-tab" data-evv="timeline">timeline.html</button>
+            <button class="btn btn-ghost btn-sm evv-tab" data-evv="edn">results.edn</button>
+            <button class="btn btn-ghost btn-sm evv-tab" data-evv="history">history.txt</button>
+            <button class="btn btn-ghost btn-sm evv-tab" data-evv="logs">node-logs</button>
+          </div>
+        </div>
+        <div id="evv-body" class="evv-body"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ARCHITECTURE ==================== -->
+    <section id="tab-arch" class="tab-panel">
+      <div class="arch-grid">
+        <div class="card">
+          <h2 class="card-title">riftlog — Replicated Partitioned Event Log</h2>
+          <p class="card-desc"><code>cmd/riftlog/main.go</code> · Checked by Maelstrom <code>-w kafka --nemesis partition</code></p>
+          <ol class="flow-list">
+            <li><strong>Contiguous offset allocation</strong> — <code>send</code> advances <code>commitlog/offset/&lt;key&gt;</code> in <code>lin-kv</code> via compare-and-set so every node agrees on order and holes are detectable.</li>
+            <li><strong>Local append + fast ack</strong> — the entry is inserted into the local map and acknowledged immediately, keeping writes available even when peers are unreachable.</li>
+            <li><strong>Background replication</strong> — fires async <code>append</code> RPCs to all peers (2 attempts each).</li>
+            <li><strong>Digest anti-entropy</strong> — every <code>300ms</code>, each node sends <code>sync</code> with <code>{hi, holes[]}</code> (up to 128 holes). Peers return all entries above <code>hi</code> or matching a listed hole (capped at 256).</li>
+            <li><strong>Contiguous hole-stopping poll</strong> — <code>poll</code> walks from the requested offset and <em>stops at the first hole</em> (max batch 10) so consumers never jump past missing entries.</li>
+            <li><strong>Monotonic commit offsets</strong> — stored in <code>lin-kv</code> under <code>commitlog/commit/&lt;key&gt;</code> so reconnecting consumers on any node never lose progress.</li>
+          </ol>
+          <div class="callout">
+            <strong>Documented tradeoff:</strong> offset allocation and commit offsets rely on linearizable <code>lin-kv</code>; replacing it with per-key leader election is tracked as issue #1.
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">txnkv — Optimistic CAS Transactions</h2>
+          <p class="card-desc"><code>cmd/txnkv/main.go</code> · Checked by <code>-w txn-rw-register --consistency-models read-uncommitted --availability total</code></p>
+          <ol class="flow-list">
+            <li><strong>Single linearizable register</strong> — entire DB state lives as a JSON object under <code>txnkv/state</code> in <code>lin-kv</code>.</li>
+            <li><strong>Local snapshot + replay</strong> — each transaction copies the cached map, applies all <code>r</code>/<code>w</code> micro-ops, and skips CAS for read-only transactions.</li>
+            <li><strong>Atomic commit</strong> — writes via single <code>cas(from=raw, to=encoded)</code>. On contention, refreshes state from <code>lin-kv</code> and replays the entire transaction (up to 500 attempts).</li>
+          </ol>
+          <div class="callout">
+            <strong>Documented tradeoff:</strong> one register serialises writers cluster-wide; sharding per key range is tracked as issue #2.
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">broadcast — Topology-Aware Gossip</h2>
+          <p class="card-desc"><code>cmd/broadcast/main.go</code> · Grow-only set over grid / ring / line / star topologies</p>
+          <ol class="flow-list">
+            <li><strong>Local insert + immediate ack</strong> — adds integer message to local set and triggers async push to topology neighbors.</li>
+            <li><strong>Bidirectional delta exchange</strong> — sends only elements the peer is not yet believed to hold (<code>peerHas[peer]</code>), and <code>gossip_ok</code> returns elements the sender is missing.</li>
+            <li><strong>150ms anti-entropy</strong> — re-pushes outstanding deltas so partitions heal automatically once lifted.</li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">gcounter, kafka, uniqid &amp; echo</h2>
+          <p class="card-desc">Building-block services sharing <code>internal/maelstrom/node.go</code></p>
+          <ul class="flow-list">
+            <li><strong><code>gcounter</code></strong> — Pn-less grow-only CRDT map (one slot per node). <code>50ms</code> dirty-gated gossip with per-node <code>max</code> merge.</li>
+            <li><strong><code>kafka</code></strong> — single-node in-memory log with sparse-safe offsets and commit tracking.</li>
+            <li><strong><code>uniqid</code></strong> — <code>&lt;nodeID&gt;-&lt;atomicCounter&gt;</code>; zero coordination, total availability under any partition.</li>
+            <li><strong><code>echo</code></strong> — minimal stdin/stdout JSON loop returning payloads unchanged.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" id="arch-doc-svg-card" hidden>
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Repository Reference Diagram (<code>docs/broadcast-partition.svg</code>)</h2>
+            <p class="card-desc">Partitioned 5-node broadcast spacetime diagram captured by Maelstrom.</p>
+          </div>
+        </div>
+        <div class="svg-preview">
+          <img src="/docs/broadcast-partition.svg" alt="Broadcast partition spacetime diagram" />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

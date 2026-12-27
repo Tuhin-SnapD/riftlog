@@ -28,15 +28,17 @@ run() {
     mkdir -p "$OUT/$name"
     cp -r "$store"/. "$OUT/$name"/ 2>/dev/null
     local verdict
-    verdict=$(grep -o ':workload {:valid? [a-z:]*' "$OUT/$name/results.edn" | head -1)
+    verdict=$(sed -n '/:workload {/,$p' "$OUT/$name/results.edn" | grep -o ':valid? [a-z:]*' | head -1)
     local avail
     avail=$(grep -o ':ok-fraction [0-9.]*' "$OUT/$name/results.edn" | head -1)
     local msgs
     msgs=$(grep -o ':msgs-per-op [0-9.]*' "$OUT/$name/results.edn" | tail -1)
-    echo "PASS  $verdict  $avail  $msgs" | tee -a "$OUT/summary.txt"
+    local status="FAIL"
     case "$verdict" in
-      *false*) failed=1 ;;
+      *true*) status="PASS" ;;
+      *) failed=1 ;;
     esac
+    echo "$status  :workload {$verdict}  $avail  $msgs" | tee -a "$OUT/summary.txt"
   else
     echo "NO RESULTS (see $OUT/$name.log)" | tee -a "$OUT/summary.txt"
     failed=1
