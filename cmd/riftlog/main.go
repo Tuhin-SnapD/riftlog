@@ -24,12 +24,14 @@ import (
 )
 
 const (
-	offsetPrefix = "commitlog/offset/"
-	commitPrefix = "commitlog/commit/"
-	callTimeout  = 2 * time.Second
-	syncEvery    = 300 * time.Millisecond
-	pollBatch    = 10
-	digestHoles  = 128
+	offsetPrefix  = "commitlog/offset/"
+	commitPrefix  = "commitlog/commit/"
+	callTimeout   = 2 * time.Second
+	syncEvery     = 300 * time.Millisecond
+	pollBatch     = 10
+	digestHoles   = 128
+	syncBatch     = 256
+	syncMaxRounds = 16
 )
 
 type commitlog struct {
@@ -153,6 +155,8 @@ func (c *commitlog) appendEntry(req maelstrom.Body) maelstrom.Body {
 // with every entry it is missing.
 func (c *commitlog) syncDigest(req maelstrom.Body) maelstrom.Body {
 	out := map[string]any{}
+	more := map[string]any{}
+	complete := map[string]any{}
 	c.mu.Lock()
 	for key, raw := range maelstrom.ToMap(req["state"]) {
 		state := maelstrom.ToMap(raw)
@@ -169,8 +173,12 @@ func (c *commitlog) syncDigest(req maelstrom.Body) maelstrom.Body {
 			}
 		}
 		sort.Slice(offsets, func(i, j int) bool { return offsets[i] < offsets[j] })
-		if len(offsets) > 256 {
-			offsets = offsets[:256]
+		if len(offsets) > syncBatch {
+			offsets = offsets[:syncBatch]
+			more[key] = true
+			complete[key] = false
+		} else {
+			complete[key] = true
 		}
 		if len(offsets) > 0 {
 			entries := make([]any, 0, len(offsets))
@@ -181,7 +189,7 @@ func (c *commitlog) syncDigest(req maelstrom.Body) maelstrom.Body {
 		}
 	}
 	c.mu.Unlock()
-	return maelstrom.Body{"type": "sync_ok", "entries": out}
+	return maelstrom.Body{"type": "sync_ok", "entries": out, "more": more, "complete": complete}
 }
 
 func (c *commitlog) insert(key string, off int64, msg any) {
@@ -334,19 +342,38 @@ func (c *commitlog) antiEntropy() {
 }
 
 func (c *commitlog) doSync(peer string) {
-	resp, err := c.node.Call(peer, maelstrom.Body{"type": "sync", "state": c.digest()}, callTimeout)
-	if err != nil || resp["type"] != "sync_ok" {
-		return
-	}
-	for key, raw := range maelstrom.ToMap(resp["entries"]) {
-		for _, pair := range maelstrom.ToList(raw) {
-			p := maelstrom.ToList(pair)
-			if len(p) != 2 {
-				continue
+	for round := 0; round < syncMaxRounds; round++ {
+		resp, err := c.node.Call(peer, maelstrom.Body{"type": "sync", "state": c.digest()}, callTimeout)
+		if err != nil || resp["type"] != "sync_ok" {
+			return
+		}
+		for key, raw := range maelstrom.ToMap(resp["entries"]) {
+			for _, pair := range maelstrom.ToList(raw) {
+				p := maelstrom.ToList(pair)
+				if len(p) != 2 {
+					continue
+				}
+				c.insert(key, maelstrom.ToInt(p[0]), p[1])
 			}
-			c.insert(key, maelstrom.ToInt(p[0]), p[1])
+		}
+		if !syncMore(resp) {
+			return
 		}
 	}
+}
+
+func syncMore(resp maelstrom.Body) bool {
+	for _, raw := range maelstrom.ToMap(resp["more"]) {
+		if v, ok := raw.(bool); ok && v {
+			return true
+		}
+	}
+	for _, raw := range maelstrom.ToMap(resp["complete"]) {
+		if v, ok := raw.(bool); ok && !v {
+			return true
+		}
+	}
+	return false
 }
 
 // digest reports, per key, the highest offset held and the offsets missing
