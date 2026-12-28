@@ -5,6 +5,7 @@ package main
 
 import (
 	"log"
+	"sort"
 	"sync"
 
 	"github.com/Tuhin-SnapD/riftlog/internal/maelstrom"
@@ -20,6 +21,39 @@ type kafka struct {
 	logs   map[string][]entry
 	next   map[string]int64
 	commit map[string]int64
+}
+
+func pollBatch(entries []entry, from int64) []any {
+	if len(entries) == 0 {
+		return []any{}
+	}
+	start := 0
+	if from > entries[0].offset {
+		if entries[len(entries)-1].offset < from {
+			start = len(entries)
+		} else {
+			// Offsets are normally contiguous from the first entry, so
+			// the starting index is direct arithmetic. Fall back to a
+			// search if a gap makes that index land on the wrong offset.
+			delta := from - entries[0].offset
+			if delta < int64(len(entries)) && entries[int(delta)].offset == from {
+				start = int(delta)
+			} else {
+				start = sort.Search(len(entries), func(i int) bool {
+					return entries[i].offset >= from
+				})
+			}
+		}
+	}
+	batch := []any{}
+	for i := start; i < len(entries) && len(batch) < 10; i++ {
+		e := entries[i]
+		if e.offset < from {
+			continue
+		}
+		batch = append(batch, []any{e.offset, e.msg})
+	}
+	return batch
 }
 
 func main() {
@@ -41,16 +75,7 @@ func main() {
 		k.mu.Lock()
 		for key, raw := range maelstrom.ToMap(req["offsets"]) {
 			from := maelstrom.ToInt(raw)
-			batch := []any{}
-			for _, e := range k.logs[key] {
-				if e.offset < from {
-					continue
-				}
-				batch = append(batch, []any{e.offset, e.msg})
-				if len(batch) >= 10 {
-					break
-				}
-			}
+			batch := pollBatch(k.logs[key], from)
 			if len(batch) > 0 {
 				out[key] = batch
 			}
