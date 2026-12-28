@@ -63,6 +63,27 @@ func NewWriter(w io.Writer) *Node {
 	}
 }
 
+// NodeID returns the node's id after init, safe to read concurrently.
+func (n *Node) NodeID() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.ID
+}
+
+// NodeIDs returns a copy of all node ids from init.
+func (n *Node) NodeIDs() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]string(nil), n.IDs...)
+}
+
+// PeerIDs returns a copy of the peer ids from init.
+func (n *Node) PeerIDs() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]string(nil), n.Peers...)
+}
+
 // On registers a handler for a message type.
 func (n *Node) On(typ string, h Handler) { n.handlers[typ] = h }
 
@@ -83,7 +104,7 @@ func (n *Node) nextID() int {
 }
 
 func (n *Node) send(m wire) error {
-	if n.ID == "" {
+	if n.NodeID() == "" {
 		return ErrNotInitialised
 	}
 	b, err := json.Marshal(m)
@@ -106,13 +127,13 @@ func (n *Node) Reply(dest string, req Body, resp Body) error {
 	if id, ok := req["msg_id"]; ok {
 		resp["in_reply_to"] = id
 	}
-	return n.send(wire{Src: n.ID, Dest: dest, Body: resp})
+	return n.send(wire{Src: n.NodeID(), Dest: dest, Body: resp})
 }
 
 // Send fires an RPC and does not wait for the reply.
 func (n *Node) Send(dest string, body Body) error {
 	body["msg_id"] = n.nextID()
-	return n.send(wire{Src: n.ID, Dest: dest, Body: body})
+	return n.send(wire{Src: n.NodeID(), Dest: dest, Body: body})
 }
 
 // Call sends an RPC and waits for its reply, or fails after timeout.
@@ -123,7 +144,7 @@ func (n *Node) Call(dest string, body Body, timeout time.Duration) (Body, error)
 	n.pending[id] = ch
 	n.mu.Unlock()
 	body["msg_id"] = id
-	if err := n.send(wire{Src: n.ID, Dest: dest, Body: body}); err != nil {
+	if err := n.send(wire{Src: n.NodeID(), Dest: dest, Body: body}); err != nil {
 		n.forget(id)
 		return nil, err
 	}
@@ -209,21 +230,25 @@ func (n *Node) RunReader(r io.Reader) error {
 }
 
 func (n *Node) init(m wire) {
+	n.mu.Lock()
 	if id, ok := m.Body["node_id"].(string); ok {
 		n.ID = id
 	}
 	if ids, ok := m.Body["node_ids"].([]any); ok {
+		n.IDs = make([]string, 0, len(ids))
 		for _, v := range ids {
 			if s, ok := v.(string); ok {
 				n.IDs = append(n.IDs, s)
 			}
 		}
 	}
+	n.Peers = make([]string, 0, len(n.IDs))
 	for _, id := range n.IDs {
 		if id != n.ID {
 			n.Peers = append(n.Peers, id)
 		}
 	}
+	n.mu.Unlock()
 	_ = n.Reply(m.Src, m.Body, Body{"type": "init_ok"})
 	n.mu.Lock()
 	hooks := append([]func(){}, n.afterInit...)

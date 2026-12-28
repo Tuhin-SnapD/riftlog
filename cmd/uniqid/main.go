@@ -17,7 +17,7 @@ func main() {
 	n.On("generate", func(req maelstrom.Body) maelstrom.Body {
 		return maelstrom.Body{
 			"type": "generate_ok",
-			"id":   fmt.Sprintf("%s-%d", n.ID, counter.Add(1)),
+			"id":   fmt.Sprintf("%s-%d", n.NodeID(), counter.Add(1)),
 		}
 	})
 	if err := n.Run(); err != nil {
