@@ -14,6 +14,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"sort"
 	"sync"
@@ -123,8 +124,14 @@ func (c *commitlog) listCommitted(req maelstrom.Body) maelstrom.Body {
 		}
 		resp, err := c.node.Call("lin-kv", maelstrom.Body{"type": "read", "key": commitPrefix + key}, callTimeout)
 		if err != nil || resp["type"] != "read_ok" {
-			out[key] = int64(0)
-			continue
+			reason := fmt.Sprintf("unexpected reply %v", resp["type"])
+			if err != nil {
+				reason = err.Error()
+			}
+			return maelstrom.Body{
+				"type": "error", "code": "unavailable",
+				"text": "committed offset read failed for " + key + ": " + reason,
+			}
 		}
 		out[key] = maelstrom.ToInt(resp["value"])
 	}
