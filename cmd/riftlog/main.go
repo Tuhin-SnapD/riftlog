@@ -109,11 +109,27 @@ func (c *commitlog) poll(req maelstrom.Body) maelstrom.Body {
 }
 
 func (c *commitlog) commitOffsets(req maelstrom.Body) maelstrom.Body {
-	for key, raw := range maelstrom.ToMap(req["offsets"]) {
+	offsets := maelstrom.ToMap(req["offsets"])
+	keys := make([]string, 0, len(offsets))
+	for key := range offsets {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	committed := map[string]any{}
+	for i, key := range keys {
+		raw := offsets[key]
 		off := maelstrom.ToInt(raw)
 		if err := c.advanceCommit(key, off); err != nil {
-			return maelstrom.Body{"type": "error", "code": "unavailable", "text": "commit failed: " + err.Error()}
+			return maelstrom.Body{
+				"type":        "error",
+				"code":        "unavailable",
+				"text":        "commit failed for " + key + ": " + err.Error(),
+				"committed":   committed,
+				"failed":      key,
+				"uncommitted": append([]string(nil), keys[i:]...),
+			}
 		}
+		committed[key] = off
 	}
 	return maelstrom.Body{"type": "commit_offsets_ok"}
 }
@@ -268,6 +284,9 @@ func (c *commitlog) advanceCommit(key string, off int64) error {
 		if err != nil {
 			return err
 		}
+		if resp["type"] == "error" {
+			return fmt.Errorf("lin-kv: %s", maelstrom.ToStr(resp["text"]))
+		}
 		if resp["type"] == "read_ok" {
 			cur := maelstrom.ToInt(resp["value"])
 			if cur >= off {
@@ -277,6 +296,9 @@ func (c *commitlog) advanceCommit(key string, off int64) error {
 			next, err := c.node.Call("lin-kv", maelstrom.Body{"type": "cas", "key": kvKey, "from": cur, "to": off}, callTimeout)
 			if err != nil {
 				return err
+			}
+			if next["type"] == "error" {
+				return fmt.Errorf("lin-kv: %s", maelstrom.ToStr(next["text"]))
 			}
 			if next["type"] == "cas_ok" {
 				c.rememberCommit(key, off)
