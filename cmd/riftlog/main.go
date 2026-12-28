@@ -36,8 +36,10 @@ type commitlog struct {
 	node *maelstrom.Node
 
 	mu      sync.Mutex
-	logs    map[string]map[int64]any // key -> offset -> message
-	commit  map[string]int64         // key -> highest committed offset
+	logs    map[string]map[int64]any  // key -> offset -> message
+	hi      map[string]int64          // key -> highest offset held
+	missing map[string]map[int64]bool // key -> offsets below hi not held
+	commit  map[string]int64          // key -> highest committed offset
 	syncing map[string]bool
 }
 
@@ -46,6 +48,8 @@ func main() {
 	c := &commitlog{
 		node:    n,
 		logs:    map[string]map[int64]any{},
+		hi:      map[string]int64{},
+		missing: map[string]map[int64]bool{},
 		commit:  map[string]int64{},
 		syncing: map[string]bool{},
 	}
@@ -187,8 +191,33 @@ func (c *commitlog) insert(key string, off int64, msg any) {
 		log = map[int64]any{}
 		c.logs[key] = log
 	}
-	if _, exists := log[off]; !exists {
-		log[off] = msg
+	if _, exists := log[off]; exists {
+		c.mu.Unlock()
+		return
+	}
+	log[off] = msg
+	if c.hi == nil {
+		c.hi = map[string]int64{}
+	}
+	if c.missing == nil {
+		c.missing = map[string]map[int64]bool{}
+	}
+	hi, tracked := c.hi[key]
+	if !tracked {
+		hi = -1
+	}
+	if off > hi {
+		miss := c.missing[key]
+		if miss == nil {
+			miss = map[int64]bool{}
+			c.missing[key] = miss
+		}
+		for x := hi + 1; x < off; x++ {
+			miss[x] = true
+		}
+		c.hi[key] = off
+	} else if miss := c.missing[key]; miss != nil {
+		delete(miss, off)
 	}
 	c.mu.Unlock()
 }
@@ -327,17 +356,29 @@ func (c *commitlog) digest() map[string]any {
 	defer c.mu.Unlock()
 	out := map[string]any{}
 	for key, log := range c.logs {
+		if len(log) == 0 {
+			continue
+		}
 		var hi int64 = -1
-		for off := range log {
-			if off > hi {
-				hi = off
+		if tracked, ok := c.hi[key]; ok {
+			hi = tracked
+		} else {
+			// Fallback for a commitlog populated without insert (tests).
+			for off := range log {
+				if off > hi {
+					hi = off
+				}
 			}
 		}
 		holes := []int64{}
-		for off := int64(0); off <= hi && len(holes) < digestHoles; off++ {
-			if _, ok := log[off]; !ok {
+		for off := range c.missing[key] {
+			if off <= hi {
 				holes = append(holes, off)
 			}
+		}
+		sort.Slice(holes, func(i, j int) bool { return holes[i] < holes[j] })
+		if len(holes) > digestHoles {
+			holes = holes[:digestHoles]
 		}
 		out[key] = map[string]any{"hi": hi, "holes": holes}
 	}
