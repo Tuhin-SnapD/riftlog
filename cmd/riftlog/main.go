@@ -76,7 +76,7 @@ func (c *commitlog) send(req maelstrom.Body) maelstrom.Body {
 		return maelstrom.Body{"type": "error", "code": "unavailable", "text": "offset allocation failed: " + err.Error()}
 	}
 	c.insert(key, off, req["msg"])
-	for _, p := range c.node.Peers {
+	for _, p := range c.node.PeerIDs() {
 		peer := p
 		go c.replicate(peer, key, off, req["msg"])
 	}
@@ -312,7 +312,7 @@ func (c *commitlog) replicate(peer, key string, off int64, msg any) {
 
 func (c *commitlog) antiEntropy() {
 	for range time.Tick(syncEvery) {
-		for _, p := range c.node.Peers {
+		for _, p := range c.node.PeerIDs() {
 			peer := p
 			c.mu.Lock()
 			if c.syncing[peer] {

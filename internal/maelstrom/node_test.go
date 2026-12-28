@@ -222,11 +222,11 @@ func TestRunReaderHandlesInitAndDispatches(t *testing.T) {
 		t.Fatal("echo handler was never called")
 	}
 
-	if n.ID != "n1" {
-		t.Errorf("ID = %q, want n1", n.ID)
+	if n.NodeID() != "n1" {
+		t.Errorf("ID = %q, want n1", n.NodeID())
 	}
-	if len(n.Peers) != 2 || n.Peers[0] != "n2" || n.Peers[1] != "n3" {
-		t.Errorf("Peers = %v, want [n2 n3]", n.Peers)
+	if peers := n.PeerIDs(); len(peers) != 2 || peers[0] != "n2" || peers[1] != "n3" {
+		t.Errorf("Peers = %v, want [n2 n3]", peers)
 	}
 
 	msgs := waitLines(t, &out, 2)
@@ -306,7 +306,7 @@ func TestAfterInitHooksSeeTheNodeID(t *testing.T) {
 	var out syncBuffer
 	n := NewWriter(&out)
 	seen := make(chan string, 1)
-	n.AfterInit(func() { seen <- n.ID })
+	n.AfterInit(func() { seen <- n.NodeID() })
 
 	in := `{"src":"c1","dest":"n1","body":{"type":"init","msg_id":1,"node_id":"n1","node_ids":["n1","n2"]}}` + "\n"
 	if err := n.RunReader(strings.NewReader(in)); err != nil {

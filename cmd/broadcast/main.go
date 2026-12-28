@@ -43,13 +43,13 @@ func main() {
 		topo := maelstrom.ToMap(req["topology"])
 		b.mu.Lock()
 		b.neighbors = nil
-		if raw, ok := topo[n.ID]; ok {
+		if raw, ok := topo[n.NodeID()]; ok {
 			for _, v := range maelstrom.ToList(raw) {
 				b.neighbors = append(b.neighbors, maelstrom.ToStr(v))
 			}
 		}
 		if len(b.neighbors) == 0 {
-			b.neighbors = append([]string{}, n.Peers...)
+			b.neighbors = append([]string{}, n.PeerIDs()...)
 		}
 		for _, p := range b.neighbors {
 			if b.peerHas[p] == nil {
@@ -66,7 +66,7 @@ func main() {
 		b.msgs[msg] = struct{}{}
 		peers := append([]string{}, b.neighbors...)
 		if len(peers) == 0 {
-			peers = append([]string{}, n.Peers...)
+			peers = append([]string{}, n.PeerIDs()...)
 		}
 		b.mu.Unlock()
 		for _, p := range peers {
@@ -139,7 +139,7 @@ func (b *broadcaster) push(peer string) {
 		b.mu.Unlock()
 	}()
 
-	resp, err := b.node.Call(peer, maelstrom.Body{"type": "gossip", "from": b.node.ID, "msgs": delta}, 2*time.Second)
+	resp, err := b.node.Call(peer, maelstrom.Body{"type": "gossip", "from": b.node.NodeID(), "msgs": delta}, 2*time.Second)
 	if err != nil {
 		return
 	}
@@ -165,7 +165,7 @@ func (b *broadcaster) antiEntropy() {
 		b.mu.Lock()
 		peers := append([]string{}, b.neighbors...)
 		if len(peers) == 0 {
-			peers = append([]string{}, b.node.Peers...)
+			peers = append([]string{}, b.node.PeerIDs()...)
 		}
 		b.mu.Unlock()
 		for _, p := range peers {

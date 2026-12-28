@@ -30,7 +30,7 @@ func main() {
 	n.On("add", func(req maelstrom.Body) maelstrom.Body {
 		delta := maelstrom.ToInt(req["delta"])
 		g.mu.Lock()
-		g.counts[n.ID] += delta
+		g.counts[n.NodeID()] += delta
 		g.dirty = true
 		g.mu.Unlock()
 		return maelstrom.Body{"type": "add_ok"}
@@ -81,7 +81,7 @@ func (g *gcounter) gossip() {
 		if !dirty {
 			continue
 		}
-		for _, p := range g.node.Peers {
+		for _, p := range g.node.PeerIDs() {
 			peer := p
 			go func() {
 				resp, err := g.node.Call(peer, maelstrom.Body{"type": "gc_merge", "counts": snapshot}, 2*time.Second)
